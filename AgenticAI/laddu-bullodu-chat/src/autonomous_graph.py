@@ -21,8 +21,9 @@ from src.graph_nodes import (
     rerank_node,
     retrieve_node,
 )
-from src.image_store import image_assets_for_documents, is_visual_query
+from src.document_index import generate_document_index
 from src.guardrails import sanitize_text
+from src.image_store import image_assets_for_documents, is_visual_query
 from src.llm_provider import GROQ_MODEL, OLLAMA_MODEL, get_chat_model, trim_chat_messages
 from src.logger import log_status
 from src.llmops import set_run_attribute, workflow_span
@@ -289,10 +290,19 @@ def _run_rag_worker(query: str, selected_model: str) -> str:
 def _run_project_docs_worker(query: str) -> str:
     """Return checked-in feature/workflow documents as direct local evidence."""
     documents_dir = Path(__file__).resolve().parent.parent / "documents"
+    generate_document_index(documents_dir)
     requested_docs = ["index.md", "chat_assistant_features.md"]
     if any(
         phrase in query.lower()
-        for phrase in ("autonomous", "multi-agent", "supervisor", "critic", "workflow")
+        for phrase in (
+            "autonomous",
+            "multi-agent",
+            "orchestrator",
+            "worker",
+            "supervisor",
+            "critic",
+            "workflow",
+        )
     ):
         requested_docs.append("autonomous_workflow.md")
 
@@ -301,10 +311,19 @@ def _run_project_docs_worker(query: str) -> str:
         document_path = documents_dir / filename
         try:
             documents.append(document_path.read_text(encoding="utf-8"))
+        except FileNotFoundError:
+            log_status(
+                f"Project documentation is unavailable at {document_path}; "
+                "continuing with available documents."
+            )
         except OSError as error:
             raise RuntimeError(
                 f"Could not read project documentation at {document_path}: {error}"
             ) from error
+    if not documents:
+        raise RuntimeError(
+            f"No readable project documentation is available in {documents_dir}."
+        )
     return "\n\n".join(documents)
 
 

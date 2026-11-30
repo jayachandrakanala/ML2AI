@@ -38,7 +38,13 @@ warnings.filterwarnings(
 
 from src.agent_graph import set_status_callback
 from src.config_loader import load_version_config
-from src.llm_provider import GROQ_MODEL, MODEL_LABELS, OLLAMA_MODEL
+from src.document_index import generate_document_index
+from src.llm_provider import (
+    GROQ_MODEL,
+    MODEL_LABELS,
+    OLLAMA_MODEL,
+    OPENROUTER_VISION_MODEL,
+)
 from src.image_store import resolve_image_asset
 
 st.set_page_config(
@@ -46,6 +52,7 @@ st.set_page_config(
     page_icon="🟠",
     layout="wide",
 )
+generate_document_index()
 
 
 def render_retrieved_images(images: list[dict[str, str | int]]):
@@ -577,6 +584,19 @@ st.markdown(
         padding: 10px 12px;
     }
 
+    [data-testid="stSidebar"] [data-testid="stMetric"] {
+        padding: 7px 9px;
+    }
+
+    [data-testid="stSidebar"] [data-testid="stMetricLabel"] {
+        font-size: 0.72rem;
+    }
+
+    [data-testid="stSidebar"] [data-testid="stMetricValue"] {
+        font-size: 1.25rem !important;
+        line-height: 1.15;
+    }
+
     @media (max-width: 720px) {
         [data-testid="stMainBlockContainer"] {
             padding: 1rem 1rem 7rem;
@@ -983,6 +1003,11 @@ with st.sidebar:
     st.caption(
         "Cloud models require their provider key in .env. Gemini and OpenRouter "
         "offer free-tier options with provider limits."
+    )
+    st.caption(
+        "Visual questions send retrieved document images to OpenRouter "
+        f"({OPENROUTER_VISION_MODEL}); OPENROUTER_API_KEY is required and "
+        "provider charges may apply."
     )
 
 # ------------------------------------------------------------------------------

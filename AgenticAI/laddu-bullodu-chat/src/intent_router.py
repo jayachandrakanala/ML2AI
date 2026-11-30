@@ -2,6 +2,7 @@
 import re
 import json
 from src.logger import log_status
+from src.image_store import is_visual_query
 from src.llm_provider import GROQ_MODEL, get_chat_model
 
 # Function: route_intent
@@ -68,6 +69,9 @@ def route_intent(query: str) -> str:
     web_keywords = ["latest", "news", "current", "weather", "today", "search", "price", "stock", "who is", "what is happening", "google", "online", "recent", "days", "week", "month"]
     if any(keyword in query_lower for keyword in web_keywords):
         return "WEB"
+
+    if is_visual_query(query_lower):
+        return "RAG"
         
     local_keywords = [
         "laddu", "bullodu", "roadmap", "feature", "architecture", "assistant",

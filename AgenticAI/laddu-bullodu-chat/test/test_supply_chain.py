@@ -176,12 +176,13 @@ def test_intent_routing_classification(scenario):
         ("Summarize RAG and Vector Database.pdf", "RAG"),
         ("Show the image from the embedding space visualization PDF", "RAG"),
         ("Find images in the project documents about vector databases", "RAG"),
+        ("What does this image show?", "RAG"),
     ],
 )
-def test_intent_routing_avoids_supply_chain_for_weather_and_workflow_questions(
+def test_intent_routing_for_weather_workflow_and_visual_questions(
     query, expected_intent
 ):
-    """Keep 'port' in 'report' from sending unrelated questions to Neo4j."""
+    """Keep weather, workflow, and image questions on their appropriate routes."""
     assert route_intent(query) == expected_intent
 
 

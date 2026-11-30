@@ -1,22 +1,26 @@
 # src/graph_nodes.py
+import base64
 import logging
 import os
 import time
+from io import BytesIO
 import streamlit as st
 from langchain_chroma import Chroma
 from langchain_core.documents import Document
 from langchain_text_splitters import RecursiveCharacterTextSplitter
 from langchain_community.utilities import GoogleSerperAPIWrapper
-from langchain_core.messages import AIMessage
+from langchain_core.messages import AIMessage, HumanMessage
 
 from src.config_loader import load_version_config
 from src.intent_router import route_intent, extract_site_parameters
+from src.document_index import generate_document_index
 from src.hybrid_search import HybridRetriever, reciprocal_rank_fusion
 from src.image_store import (
     IMAGE_STORE_DIRECTORY,
     image_assets_for_documents,
     is_visual_query,
     index_document_images,
+    resolve_image_asset,
 )
 from src.reranker import rerank_documents
 from src.guardrails import sanitize_text
@@ -29,6 +33,7 @@ from src.llm_provider import (
     OLLAMA_BASE_URL,
     OLLAMA_MODEL,
     get_chat_model,
+    get_vision_chat_model,
     trim_chat_messages,
 )
 from src.metrics_logger import log_execution
@@ -63,6 +68,38 @@ def estimate_token_cost(model_name: str, text_content: str) -> float:
         return (tokens / 1_000_000) * 0.70  # ~$0.70 per million tokens
     return (tokens / 1_000_000) * 0.20   # ~$0.20 per million tokens
 
+
+def _remove_stale_image_records(vector_store, image_docs: list[Document]) -> None:
+    """Delete indexed image records that no longer have a source image."""
+    current_ids = {
+        f"image_{document.metadata['image_asset_id']}"
+        for document in image_docs
+        if document.metadata.get("kind") == "image"
+        and isinstance(document.metadata.get("image_asset_id"), str)
+    }
+    indexed_ids = vector_store.get(
+        where={"kind": "image"}, include=["metadatas"]
+    )["ids"]
+    stale_ids = [record_id for record_id in indexed_ids if record_id not in current_ids]
+    if stale_ids:
+        vector_store.delete(ids=stale_ids)
+        log_status(f"Removed {len(stale_ids)} stale document image record(s) from Chroma.")
+
+
+def _has_available_image_asset(document: Document) -> bool:
+    """Return whether an image document points to a file in the local asset store."""
+    metadata = document.metadata
+    if metadata.get("kind") != "image":
+        return True
+    asset_id = metadata.get("image_asset_id")
+    extension = metadata.get("image_extension")
+    return (
+        isinstance(asset_id, str)
+        and isinstance(extension, str)
+        and resolve_image_asset(asset_id, extension) is not None
+    )
+
+
 # Function: _cached_load_embeddings_and_vector_store
 # Purpose: Load the selected embedding backend and its persistent Chroma collection. Reads text documents,
 # indexes extracted PDF and standalone images with searchable source context, sanitizes text before indexing,
@@ -76,6 +113,8 @@ def _cached_load_embeddings_and_vector_store(use_local_embeddings: bool = False)
     assets under ``document_images/``. Local and Ollama embeddings use separate
     collection names.
     """
+    generate_document_index(DOCS_DIRECTORY)
+
     # Embedding backend selection:
     # - Cloud chat models use the local Hugging Face/Gemma-compatible path.
     # - Ollama chat uses Ollama's embedding service and a separate collection.
@@ -98,8 +137,9 @@ def _cached_load_embeddings_and_vector_store(use_local_embeddings: bool = False)
     # Text chunks and image descriptions share the same embedding collection.
     # Image bytes stay in a separate local asset directory; Chroma stores only
     # their searchable context and stable asset IDs.
+    image_docs = []
+    all_docs = []
     if os.path.exists(DOCS_DIRECTORY):
-        all_docs = []
         for root, directories, filenames in os.walk(DOCS_DIRECTORY):
             directories.sort()
             filenames.sort()
@@ -146,6 +186,7 @@ def _cached_load_embeddings_and_vector_store(use_local_embeddings: bool = False)
                     for index, document in enumerate(all_docs)
                 ],
             )
+        _remove_stale_image_records(vector_store, image_docs)
     return vector_store
 
 
@@ -240,13 +281,23 @@ def retrieve_node(state: dict):
     )
     
     top_k_retrieval = THRESHOLDS.get("top_k_retrieval", 20)
-    dense_docs = vectorstore.similarity_search(latest_query, k=top_k_retrieval)
+    dense_docs = [
+        document
+        for document in vectorstore.similarity_search(
+            latest_query, k=top_k_retrieval
+        )
+        if _has_available_image_asset(document)
+    ]
     hybrid_retriever = get_or_init_hybrid_retriever(vectorstore)
-    bm25_docs = (
-        hybrid_retriever.bm25_search(latest_query, k=top_k_retrieval)
-        if hybrid_retriever
-        else []
-    )
+    bm25_docs = []
+    if hybrid_retriever:
+        bm25_docs = [
+            (document, score)
+            for document, score in hybrid_retriever.bm25_search(
+                latest_query, k=top_k_retrieval
+            )
+            if _has_available_image_asset(document)
+        ]
     
     fused_docs = reciprocal_rank_fusion(
         dense_docs, bm25_docs, top_k=top_k_retrieval
@@ -258,6 +309,11 @@ def retrieve_node(state: dict):
             k=min(top_k_retrieval, 3),
             filter={"kind": "image"},
         )
+        image_docs = [
+            document
+            for document in image_docs
+            if _has_available_image_asset(document)
+        ]
         indexed_image_ids = {
             document.metadata.get("image_asset_id")
             for document in fused_docs
@@ -368,13 +424,54 @@ def rag_generate_node(state: dict):
     history before the selected model is invoked.
     """
     top_docs = state.get("top_docs", [])
-    state["retrieved_images"] = image_assets_for_documents(top_docs)
+    indexed_images = image_assets_for_documents(top_docs)
+    state["retrieved_images"] = [
+        image
+        for image in indexed_images
+        if resolve_image_asset(
+            str(image.get("asset_id", "")),
+            str(image.get("extension", "")),
+        )
+        is not None
+    ]
+    missing_image_count = len(indexed_images) - len(state["retrieved_images"])
+    if missing_image_count:
+        log_status(
+            f"Skipped {missing_image_count} retrieved image reference(s) "
+            "whose local files are missing."
+        )
     selected_model = state.get("selected_model", GROQ_MODEL)
+    latest_query = state["messages"][-1].content
+    visual_query = is_visual_query(latest_query)
+    vision_message = None
+    if visual_query and state["retrieved_images"]:
+        vision_message, available_images = _build_vision_message(
+            latest_query,
+            state["retrieved_images"],
+        )
+        state["retrieved_images"] = available_images
+    has_visual_context = visual_query and bool(state["retrieved_images"])
     context_text = "\n\n".join([doc.page_content for doc in top_docs])
     
     sys_prompt = f"{PROMPTS['rag_system_prompt']}\n\n--- RE-RANKED LOCAL CONTEXT (Top 3) ---\n{context_text[:9000]}\n----------------"
+    if has_visual_context:
+        sys_prompt += (
+            "\nInspect the attached retrieved document image(s) to answer visual "
+            "questions. Use their captions and the local text context for "
+            "provenance, and state when visual details are unclear."
+        )
+    elif visual_query:
+        sys_prompt += (
+            "\nNo accessible image asset was retrieved for this visual question. "
+            "Do not claim to have inspected an image; answer only from the "
+            "available text context and clearly state this limitation."
+        )
     messages = trim_chat_messages([{"role": "system", "content": sys_prompt}] + state["messages"], max_chars=12000)
-    response = get_chat_model(selected_model).invoke(messages)
+    if has_visual_context:
+        messages[-1] = vision_message
+        response = get_vision_chat_model().invoke(messages)
+    else:
+        response = get_chat_model(selected_model).invoke(messages)
     response.content = f"[RAG] {response.content}"
     state["messages"].append(response)
     return state
@@ -406,6 +503,48 @@ def crag_fallback_node(state: dict):
     response.content = f"[WEB - CRAG FALLBACK] {response.content}"
     state["messages"].append(response)
     return state
+
+
+def _build_vision_message(
+    query: str, image_assets: list[dict[str, str | int]]
+) -> tuple[HumanMessage, list[dict[str, str | int]]]:
+    """Attach retrieved local images as OpenAI-compatible image data URLs."""
+    from PIL import Image
+
+    content = [{"type": "text", "text": query}]
+    available_assets = []
+    for index, asset in enumerate(image_assets, start=1):
+        asset_id = asset.get("asset_id")
+        extension = asset.get("extension")
+        caption = str(asset.get("caption", "Document image"))
+        if not isinstance(asset_id, str) or not isinstance(extension, str):
+            raise ValueError("Retrieved image reference is missing its asset ID or format.")
+        image_path = resolve_image_asset(asset_id, extension)
+        if image_path is None:
+            log_status(f"Skipped unavailable retrieved document image: {caption}.")
+            continue
+        try:
+            with Image.open(image_path) as source_image:
+                image = source_image.convert("RGB")
+        except FileNotFoundError:
+            log_status(f"Skipped unavailable retrieved document image: {caption}.")
+            continue
+        image.thumbnail((2048, 2048))
+        encoded_image = BytesIO()
+        image.save(encoded_image, format="JPEG", quality=85, optimize=True)
+        image_data = base64.b64encode(encoded_image.getvalue()).decode("ascii")
+        available_assets.append(asset)
+        content.extend(
+            [
+                {"type": "text", "text": f"Retrieved image {index}: {caption}"},
+                {
+                    "type": "image_url",
+                    "image_url": {"url": f"data:image/jpeg;base64,{image_data}"},
+                },
+            ]
+        )
+    return HumanMessage(content=content), available_assets
+
 
 # Function: output_guardrail_node
 # Purpose: Sanitize the final response and record latency, estimated cost, and intent metrics. Preserves a

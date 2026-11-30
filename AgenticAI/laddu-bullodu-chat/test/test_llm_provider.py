@@ -98,3 +98,42 @@ def test_gemini_and_openrouter_clients_support_tool_binding(monkeypatch):
         assert model.bind_tools([tool], tool_choice="any") is not None
 
     provider.get_chat_model.cache_clear()
+
+
+def test_openrouter_vision_model_uses_configured_model_and_key(monkeypatch):
+    """Create the image-analysis client with the configured OpenRouter model."""
+    monkeypatch.setenv("OPENROUTER_API_KEY", "test-key")
+    provider.get_vision_chat_model.cache_clear()
+    calls = []
+    monkeypatch.setattr(
+        provider,
+        "ChatOpenAI",
+        lambda **kwargs: calls.append(kwargs) or object(),
+    )
+    try:
+        provider.get_vision_chat_model("test/vision-model")
+        assert calls == [
+            {
+                "model": "test/vision-model",
+                "api_key": "test-key",
+                "base_url": provider.OPENROUTER_BASE_URL,
+                "temperature": 0.0,
+                "max_tokens": provider.OPENROUTER_VISION_MAX_TOKENS,
+                "default_headers": {
+                    "X-OpenRouter-Title": "Laddu Bullodu Chat",
+                },
+            }
+        ]
+    finally:
+        provider.get_vision_chat_model.cache_clear()
+
+
+def test_openrouter_vision_model_requires_key(monkeypatch):
+    """Report a clear setup error if image analysis has no OpenRouter key."""
+    monkeypatch.delenv("OPENROUTER_API_KEY", raising=False)
+    provider.get_vision_chat_model.cache_clear()
+    try:
+        with pytest.raises(ValueError, match="OPENROUTER_API_KEY"):
+            provider.get_vision_chat_model("test/vision-model")
+    finally:
+        provider.get_vision_chat_model.cache_clear()

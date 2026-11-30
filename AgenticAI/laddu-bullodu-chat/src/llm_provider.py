@@ -19,6 +19,11 @@ OPENAI_MODEL = "gpt-4o-mini"
 GEMINI_MODEL = "gemini-3.8-flash"
 OPENROUTER_FREE_MODEL = "openrouter/free"
 OPENROUTER_BASE_URL = "https://openrouter.ai/api/v1"
+DEFAULT_OPENROUTER_VISION_MODEL = "google/gemini-2.5-flash"
+OPENROUTER_VISION_MAX_TOKENS = 2048
+OPENROUTER_VISION_MODEL = os.getenv(
+    "OPENROUTER_VISION_MODEL", DEFAULT_OPENROUTER_VISION_MODEL
+)
 
 MODEL_LABELS = {
     OLLAMA_MODEL: "Llama 3.2 (Ollama)",
@@ -148,3 +153,26 @@ def get_chat_model(model_name: str = OLLAMA_MODEL):
         )
 
     raise ValueError(f"Unsupported chat model: {model_name}")
+
+
+@lru_cache(maxsize=4)
+def get_vision_chat_model(
+    model_name: str = OPENROUTER_VISION_MODEL,
+):
+    """Return an OpenRouter vision-capable chat client for retrieved images."""
+    api_key = os.getenv("OPENROUTER_API_KEY")
+    if not api_key:
+        raise ValueError(
+            "OPENROUTER_API_KEY is not set. Add it to your .env file to "
+            "analyze retrieved document images."
+        )
+    return ChatOpenAI(
+        model=model_name,
+        api_key=api_key,
+        base_url=OPENROUTER_BASE_URL,
+        temperature=0.0,
+        max_tokens=OPENROUTER_VISION_MAX_TOKENS,
+        default_headers={
+            "X-OpenRouter-Title": "Laddu Bullodu Chat",
+        },
+    )

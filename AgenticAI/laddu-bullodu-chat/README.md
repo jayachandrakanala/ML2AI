@@ -26,6 +26,7 @@
     - [🏢 Multi-Agent Site Selection](#-multi-agent-site-selection)
     - [🎯 Intent Routing](#-intent-routing)
     - [🔎 Hybrid Retrieval and Corrective RAG](#-hybrid-retrieval-and-corrective-rag)
+    - [Document Image Retrieval and Vision](#document-image-retrieval-and-vision)
     - [🛡️ Guardrails and Privacy](#️-guardrails-and-privacy)
     - [📦 Supply-Chain Graph Intelligence](#-supply-chain-graph-intelligence)
   - [Project Structure](#project-structure)
@@ -80,6 +81,7 @@
     - [3. Open-Source Cross-Encoder Re-Ranking \& Corrective RAG (CRAG)](#3-open-source-cross-encoder-re-ranking--corrective-rag-crag)
     - [4. Stateful Multi-Node LangGraph Refactoring](#4-stateful-multi-node-langgraph-refactoring)
     - [5. Enhanced Intent Classification](#5-enhanced-intent-classification)
+    - [6. OCR-Backed Document Image RAG and Vision](#6-ocr-backed-document-image-rag-and-vision)
   - [5 sample questions](#5-sample-questions)
     - [1. Supply Chain Intelligence \& Graph Analytics (`SUPPLY_CHAIN`)](#1-supply-chain-intelligence--graph-analytics-supply_chain)
     - [2. Multi-Agent Commercial Real Estate Site Selection (`SITE_SELECTION`)](#2-multi-agent-commercial-real-estate-site-selection-site_selection)
@@ -163,25 +165,27 @@
 
 **Laddu Bullodu** is a multi-agent AI assistant built around LangGraph workflows and a Streamlit chat interface. It combines locally stored documents, hybrid retrieval, cross-encoder re-ranking, live web search, Neo4j supply-chain analysis, commercial real-estate research, and direct LLM reasoning.
 
-The application supports per-browser chat threads persisted in SQLite and streams graph progress into the chat UI. Responses pass through a guardrail node that removes detected personal information and records latency, estimated cost, intent, and status in the local metrics database.
+The application supports per-browser chat threads persisted in separate SQLite checkpoints for the default and autonomous workflows, and streams graph progress into the chat UI. Responses pass through a guardrail node that removes detected personal information and records latency, estimated cost, intent, and status in the local metrics database. Deterministic LLMOps checks measure intent routing, BM25 source hits, site-region defaults, and CRAG decisions against a checked-in golden set.
 
 ![alt text](images/image_agent_flow.png)
 ![alt text](images/image_rag_vectordb.png)
 
-> Add documents and images to `documents/`. When the RAG vector store is initialized, it indexes `.md` and `.txt` content, standalone raster images, and embedded raster images in PDFs into the local ChromaDB collection. Extracted image files are stored under the ignored `document_images/` directory; Chroma stores searchable page text, source metadata, and stable image IDs. Retrieved images appear inline in chat. Search uses filenames and nearby PDF text; it does not OCR or visually interpret images. Add a same-name `.md` or `.txt` sidecar next to standalone images to make them easier to find. Vector-only PDF illustrations are not extracted as image assets.
+> Add documents and images to `documents/`. The app regenerates `documents/index.md` at startup and before RAG or Project Docs indexing; it lists supported Markdown, text, PDF, and raster-image files with size and modification time, and excludes itself. When the RAG vector store is initialized, it indexes `.md` and `.txt` content, standalone raster images, and embedded raster images in PDFs. Extracted images are stored under the ignored `document_images/` directory; Chroma stores searchable OCR text, descriptions, source metadata, and stable image IDs. On initialization, stale Chroma image records whose local assets are no longer indexed are removed. Add a same-name `.md` or `.txt` sidecar next to a standalone image to improve matching. For visual questions, matching image bytes are sent to the configured OpenRouter vision model and retrieved images are shown inline in chat. If an asset disappears between retrieval and encoding, the assistant skips it and falls back to a text-only answer instead of failing. Image search uses text embeddings of OCR and document context; it does not use visual image embeddings. Vector-only PDF illustrations are not extracted as image assets.
 
 ## 🚀 Technical Highlights
 
 - **Intent-driven LangGraph workflow:** routes requests among `RAG`, `WEB`, `SUPPLY_CHAIN`, `SITE_SELECTION`, and `LLM`.
 - **Selectable autonomous mode:** optionally use a tool-calling supervisor to delegate work to specialist workflows, with critic feedback and a bounded retry loop; the existing flow remains the default.
 - **Hybrid local retrieval:** combines dense vector search with BM25 lexical search and Reciprocal Rank Fusion.
+- **Document image understanding:** indexes embedded PDF and standalone raster images, then uses OpenRouter vision for visual questions about retrieved images.
 - **Cross-encoder re-ranking:** scores fused candidates with BAAI `bge-reranker-large` and keeps the strongest context.
 - **Corrective RAG fallback:** web search is used when the top re-ranking relevance score is below the configured CRAG threshold.
 - **Neo4j supply-chain intelligence:** generates and executes Cypher, with optional Neo4j GDS weighted routing analysis.
 - **Multi-agent site selection:** gathers market evidence, evaluates candidates, and writes Markdown investment reports under `reports/`.
-- **Model selection:** switch among local Ollama, Groq Qwen/GPT-OSS, OpenAI, Google Gemini, and OpenRouter's free-model router.
+- **Model selection:** switch among local Ollama, Groq Qwen/GPT-OSS, OpenAI, Google Gemini, and OpenRouter's free-model router. Retrieved-image analysis uses a separate configurable OpenRouter vision model.
 - **Persistent state:** LangGraph checkpoints browser conversations in `checkpoints.sqlite`.
 - **Observability:** local metrics are stored in SQLite, and application traces can be exported to Phoenix/OpenTelemetry.
+- **LLMOps regression gates:** offline golden-set checks run in CI without provider keys or hosted model calls.
 
 ## 🛠️ Technology Stack
 
@@ -189,7 +193,8 @@ The application supports per-browser chat threads persisted in SQLite and stream
 | ----------------- | ------------------------------------------------------------------------ |
 | UI                | Streamlit                                                                |
 | Agent framework   | LangGraph, LangChain                                                     |
-| Chat models       | Ollama, Groq, OpenAI-compatible APIs, and Google Gemini via LangChain     |
+| Chat models       | Ollama, Groq, OpenAI, Google Gemini, and OpenRouter via LangChain          |
+| Image analysis    | OpenRouter vision model using retrieved document image bytes               |
 | Local embeddings  | Ollama `embeddinggemma`, or local Hugging Face EmbeddingGemma embeddings |
 | Vector database   | ChromaDB                                                                 |
 | Lexical retrieval | `rank_bm25`                                                              |
@@ -248,6 +253,8 @@ The default graph routes requests using the classified intent. RAG has a retriev
 ```
 
 For general-purpose requests, the domain executor calls the selected model directly. The graph and intent routing are implemented in `src/agent_graph.py`, `src/intent_router.py`, and `src/graph_nodes.py`. RAG state carries retrieved and re-ranked documents plus the relevance score used by the CRAG decision.
+
+For a visual RAG request, the retrieval node also searches Chroma for image records. If it finds a local image, the generation node sends that image (with its caption and local text context) to the OpenRouter vision model. The image is transmitted as multimodal input; ordinary chat requests continue using the model selected in the UI.
 
 ### Autonomous Multi-Agent Mode
 
@@ -353,7 +360,7 @@ The flow does not execute arbitrary generated code, and it does not guarantee fa
 
 1. The UI collects the current user request, selected model, and recent conversation messages, then invokes the selected graph with a browser-specific thread ID.
 2. The default graph routes bounded messages, model, and intent through its selected nodes. RAG adds retrieved documents and a relevance score. The autonomous graph initializes the goal and counters, then accumulates specialist name, query, and result in `worker_results` for the supervisor, critic, and finalizer.
-3. RAG reads sanitized `.md` and `.txt` documents into Chroma, retrieves dense and BM25 candidates, fuses and re-ranks them, and generates from either local context or the CRAG web-search path. Domain workers call the corresponding web, Neo4j supply-chain, or site-selection workflow.
+3. RAG reads sanitized `.md` and `.txt` documents into Chroma, retrieves dense and BM25 candidates, fuses and re-ranks them, and generates from either local context or the CRAG web-search path. Visual queries also search indexed image records; if an image is found, the image bytes are passed to the OpenRouter vision model. Domain workers call the corresponding web, Neo4j supply-chain, or site-selection workflow.
 4. While nodes run, the UI updates a workflow-specific execution diagram: the default graph highlights its router and active RAG/domain path, while autonomous mode highlights supervisor, selected specialist, critic/retry, synthesis, and guardrail stages. Streamed status messages update the active step during longer specialist calls. The selected graph sends its final message through the shared output guardrail for PII sanitization and execution metrics, then displays the response.
 5. LangGraph checkpoints persist conversation/workflow state in `checkpoints.sqlite` for the default graph and `checkpoints_autonomous.sqlite` for autonomous mode. Site-selection reports are separately written to `reports/`; runtime metrics are stored in the metrics SQLite database.
 
@@ -376,7 +383,7 @@ The keyword-first router in `src/intent_router.py` classifies a query as:
 - `SUPPLY_CHAIN` for logistics, supply disruption, tiers, components, routing, orders, and graph-analysis terms.
 - `SITE_SELECTION` for commercial real estate, data centers, property development, and location investment terms.
 - `WEB` for current, recent, news, weather, price, or search-oriented requests.
-- `RAG` for Laddu Bullodu project or local-document questions.
+- `RAG` for Laddu Bullodu project, local-document, and document-image questions.
 - `LLM` for everything else.
 
 ### 🔎 Hybrid Retrieval and Corrective RAG
@@ -387,7 +394,15 @@ The RAG branch retrieves the configured number of dense and BM25 candidates, mer
 - re-ranked documents: 3
 - CRAG relevance threshold: 0.4
 
-If the highest relevance score is below the threshold, the assistant performs a Serper web search and asks the selected model to answer from those live results instead.
+For ordinary text queries, a top relevance score below the threshold triggers a Serper web search and an answer grounded in those live results. A visual query with a retrieved local image stays on the RAG path even when its text reranker score is below the threshold.
+
+### Document Image Retrieval and Vision
+
+- Indexing extracts supported standalone raster files and embedded raster images from PDFs. RapidOCR text, PDF page text, image filenames, and optional same-name `.md`/`.txt` sidecars provide searchable context.
+- Image context is stored in Chroma and searched using text embeddings; this implementation does not generate image embeddings. Visual queries also request image-only Chroma matches and carry safe asset references through LangGraph to the UI.
+- When a visual query retrieves an image, the generation node encodes the local image and sends it with the question to the OpenRouter vision model. The default is `google/gemini-2.5-flash`; override it with `OPENROUTER_VISION_MODEL`. Vision responses are capped at 2,048 output tokens to avoid requesting the model's full maximum. Text-only requests continue through the user's selected chat model.
+- Image files remain local in `document_images/` for UI rendering, while their image bytes are sent to OpenRouter for analysis. OpenRouter credentials, provider terms, and possible usage charges apply.
+- Only indexed local document images are supported; this is not direct chat-image upload or image generation. Vector-only PDF illustrations cannot be extracted as image assets. Keep `document_images/` alongside the persisted Chroma data so retrieved image references can be rendered.
 
 ### 🛡️ Guardrails and Privacy
 
@@ -413,14 +428,19 @@ src/
   hybrid_search.py             BM25 and Reciprocal Rank Fusion
   reranker.py                  BGE cross-encoder loading and re-ranking
   local_embeddings.py          Local Hugging Face EmbeddingGemma wrapper
-  llm_provider.py              Ollama/Groq model configuration
+  image_store.py               Document image extraction, OCR, asset storage, and lookup
+  llm_provider.py              Ollama/cloud chat and OpenRouter vision model configuration
+  llmops.py                    Trace lineage and CRAG quality-routing helpers
+  llmops_eval.py               Offline golden-set quality/regression evaluator
   site_selector.py             Site-selection subgraph and report generation
   supply_chain.py              Neo4j Text-to-Cypher and GDS subgraph
   guardrails.py                PII sanitization
   metrics_logger.py            SQLite operational metrics
   telemetry.py                 Phoenix/OpenTelemetry initialization
 reports/                       Generated site-selection Markdown reports
+evals/                         Golden cases for routing, retrieval, regions, and CRAG
 test/                          Routing, retrieval, evaluation, and supply-chain tests
+.github/workflows/             LLMOps regression checks in CI
 ```
 
 ## Module Responsibilities
@@ -431,7 +451,7 @@ test/                          Routing, retrieval, evaluation, and supply-chain 
 - Keeps an independent `thread_id` for each browser session.
 - Streams LangGraph updates into `st.status()` containers.
 - Resumes interrupted SQLite checkpoint executions.
-- Displays latency, cost, failure rate, and chat-model controls.
+- Displays retrieved document images, workflow progress, latency, estimated cost, failure rate, and chat-model controls.
 
 ### `src/agent_graph.py`
 
@@ -442,7 +462,8 @@ test/                          Routing, retrieval, evaluation, and supply-chain 
 ### `src/graph_nodes.py`
 
 - Loads documents and ChromaDB.
-- Adds dense vector and BM25 results to the hybrid retrieval pipeline.
+- Adds dense vector and BM25 results to the hybrid retrieval pipeline; retrieves image records for visual requests.
+- Sends retrieved image data to the configured OpenRouter vision model for visual RAG answers.
 - Executes the RAG, CRAG, web, site-selection, supply-chain, and direct LLM paths.
 - Sanitizes the final response and records execution telemetry.
 
@@ -462,6 +483,12 @@ test/                          Routing, retrieval, evaluation, and supply-chain 
 
 - Sanitizes common personally identifiable information in indexed documents and model output.
 
+### `src/image_store.py`
+
+- Extracts embedded raster images from PDFs and indexes standalone raster files.
+- Creates searchable image documents from OCR, nearby page text, filenames, and optional sidecar descriptions.
+- Persists image assets separately from Chroma and validates asset references before resolving them.
+
 ### `src/logger.py` and `src/metrics_logger.py`
 
 - Bridge LangGraph status updates to Streamlit without circular imports.
@@ -473,8 +500,9 @@ test/                          Routing, retrieval, evaluation, and supply-chain 
 
 - Python 3.10 or newer
 - Git
-- Ollama with `llama3.2` and `embeddinggemma`
+- Ollama with `llama3.2` and `embeddinggemma` only if using the local chat/embedding path
 - Groq API key only when using the Groq chat model
+- OpenRouter API key for OpenRouter chat or retrieved-image visual analysis
 - Serper API key for `WEB`, CRAG fallback, and `SITE_SELECTION` workflows
 - Neo4j plus the Graph Data Science plugin for supply-chain graph workflows
 
@@ -482,7 +510,7 @@ test/                          Routing, retrieval, evaluation, and supply-chain 
 
 ```bash
 git clone https://github.com/jayachandrakanala/ML2AI.git
-cd AgenticAI/ML2AI/laddu-bullodu-chat
+cd ML2AI/AgenticAI/laddu-bullodu-chat
 python -m venv venv
 ```
 
@@ -535,8 +563,11 @@ OPENAI_API_KEY=your_openai_api_key
 # Optional: Gemini Developer API (Google AI Studio)
 GOOGLE_API_KEY=your_google_ai_studio_api_key
 
-# Optional: OpenRouter's free-model router
+# Required for OpenRouter chat and retrieved-image visual analysis
 OPENROUTER_API_KEY=your_openrouter_api_key
+
+# Optional: OpenRouter vision model (default: google/gemini-2.5-flash)
+OPENROUTER_VISION_MODEL=google/gemini-2.5-flash
 
 # Required for live web and site-selection workflows
 SERPER_API_KEY=your_serper_api_key
@@ -559,13 +590,20 @@ Never commit `.env` or real credentials. The repository `.gitignore` excludes en
 ### 5. Start the application
 
 ```bash
+# Terminal 1, only when using Ollama
 ollama serve
+
+# Terminal 2, from the project directory
 streamlit run app.py
 ```
 
 Open `http://localhost:8501`.
 
+Run `ollama serve` only when using Ollama; cloud chat and image-vision requests use their configured API keys instead.
+
 Ollama, Groq, OpenAI, Google Gemini, and OpenRouter are available in the chat-model selector. Cloud options require their provider keys: Groq uses `GROQ_API_KEY`, OpenAI uses `OPENAI_API_KEY`, Gemini uses `GOOGLE_API_KEY` (or `GEMINI_API_KEY`), and OpenRouter uses `OPENROUTER_API_KEY`. RAG uses the local Hugging Face embedding model for cloud chat providers and Ollama embeddings only when Ollama chat is selected.
+
+Visual RAG requests use `OPENROUTER_API_KEY` and the model in `OPENROUTER_VISION_MODEL` (default `google/gemini-2.5-flash`), independently of the selected chat model. Retrieved document images are sent to OpenRouter; provider data-handling terms and charges may apply. Restart the app after changing the vision model.
 
 #### Free-tier model setup
 
@@ -576,12 +614,6 @@ The project includes the current Gemini Developer API model `gemini-3.8-flash`, 
 3. **OpenRouter:** create/sign in to an [OpenRouter account](https://openrouter.ai), create an API key from its [Keys page](https://openrouter.ai/keys), and add `OPENROUTER_API_KEY=...` to `.env`. Choose **OpenRouter Free Model Router** in the model picker; it selects an available free model and filters for request capabilities such as tool calling. Free-model availability and rate limits vary. This option uses the `openrouter/free` router, rather than pinning a specific model slug.
 
 **Model naming note:** Gemini 2.5 Pro is deprecated by Google, is no longer available for new selection in AI Studio, and is scheduled to be automatically routed to Gemini 3.8 Flash from December 1, 2026. The selector therefore uses Gemini 3.8 Flash directly. OpenRouter model IDs and `:free` variants change over time; the examples DeepSeek V4 Flash and GLM-5 should only be selected if they appear in OpenRouter's current free-model catalog. The dynamic free router avoids pinning those unverified IDs.
-
-Install the new Gemini integration after adding it to `requirements.txt`:
-
-```bash
-pip install -r requirements.txt
-```
 
 ## Neo4j Setup
 
@@ -602,7 +634,9 @@ Load your supply-chain fixture using the project's Cypher setup, such as `neo4j_
 The application creates or updates these local artifacts during normal use:
 
 - `chroma_db/`: generated document vectors
+- `document_images/`: extracted image files referenced by Chroma image records
 - `checkpoints.sqlite`: LangGraph conversation checkpoints
+- `checkpoints_autonomous.sqlite`: autonomous workflow checkpoints
 - `data/metrics.sqlite`: operational metrics
 - `data/phoenix/`: Phoenix trace storage
 - `reports/`: generated site-selection reports
@@ -624,7 +658,7 @@ Versioned prompts and thresholds live in `config/prompts_v1.json`. Update that f
 Run the focused repository tests from the project root:
 
 ```bash
-pytest test/test_rrf_search.py test/test_supply_chain.py test/test_evals_ragas.py
+pytest test/test_rrf_search.py test/test_image_store.py test/test_llm_provider.py test/test_supply_chain.py test/test_evals_ragas.py
 ```
 
 Supply-chain integration tests may require Neo4j configuration, seeded graph data, and API credentials. Unit and retrieval tests can run independently.
@@ -833,8 +867,6 @@ Here is a comprehensive summary of today's session, formatted in clean Markdown 
 - **High-Precision Re-Ranking (`reranker.py`):** Integrated HuggingFace's open-source `BAAI/bge-reranker-large` model via `sentence-transformers` to score and prioritize retrieved context.
 - **Pre-Generation Noise Filtering:** The system fetches a wide net of raw documents (`k=20`) and filters them down to the top 3 high-confidence chunks, eliminating the LLM "lost in the middle" phenomenon.
 - **Corrective RAG (CRAG) Thresholding:** Implemented a dynamic confidence check (threshold < 0.4). If local vector search yields low confidence, the workflow automatically reroutes to live web search (`Serper.dev`) as a fallback.
-- **Multi-Query Expansion Loop:** Added support for parallel query expansion and global result de-duplication to maximize search coverage.
-
 ### 4. Stateful Multi-Node LangGraph Refactoring
 
 - **Granular Control Flow:** Refactored the monolithic `adaptive_router_node` into dedicated stateful nodes in `agent_graph.py`:
@@ -846,7 +878,13 @@ Here is a comprehensive summary of today's session, formatted in clean Markdown 
 
 ### 5. Enhanced Intent Classification
 
-- Expanded keyword groups in `route_intent()` within `agent_graph.py` to robustly catch technical queries related to component shortages, supplier tiers, financial exposure, and GDS routing metrics without false negatives.
+- Expanded keyword groups in `src/intent_router.py` to classify project-document, current-information, visual-document, site-selection, and supply-chain questions.
+
+### 6. OCR-Backed Document Image RAG and Vision
+
+- Extracts embedded raster PDF images and standalone raster files into `document_images/`, with OCR and nearby document text indexed in Chroma for text-based matching.
+- Sends retrieved image bytes to the separately configured OpenRouter vision model for visual answers; ordinary text requests continue using the selected chat model.
+- Displays retrieved images with source/page captions and validates asset paths before loading them. The vector store and extracted image directory must be kept together.
 
 ---
 
@@ -895,6 +933,14 @@ Here are **5 sample questions** designed to validate every distinct feature, mod
 - Wide vector retrieval ($k=20$) from ChromaDB using `EmbeddingGemma`.
 - BGE Cross-Encoder re-ranking (`BAAI/bge-reranker-large`) scoring and filtering down to the top 3 high-confidence chunks.
 - Corrective RAG (CRAG) threshold evaluation ($\ge 0.4$ score triggering high-confidence local generation).
+- **Image retrieval and vision prompts** (run with `OPENROUTER_API_KEY` configured and `LangGraph_Workflows.pdf` indexed):
+  1. _"Describe the workflow diagrams on page 1 of LangGraph_Workflows.pdf and summarize the main flow."_
+  2. _"Explain the parallelization diagram on page 8 of LangGraph_Workflows.pdf using its visible labels and the surrounding page text."_
+  3. _"What does the orchestrator-worker diagram on page 15 of LangGraph_Workflows.pdf show? Explain how the workers relate to the coordinator."_
+  4. _"Describe the agent diagram on page 23 of LangGraph_Workflows.pdf. Which parts show the feedback loop?"_
+  5. _"Compare the workflow diagrams on pages 8 and 15 of LangGraph_Workflows.pdf."_
+
+  These prompts check visual-query routing, matching the correct PDF page, sending image pixels to the vision model, inline image rendering with source/page captions, and reasoning across visual and extracted text context.
 
 ---
 

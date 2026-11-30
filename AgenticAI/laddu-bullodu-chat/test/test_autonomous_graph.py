@@ -381,6 +381,41 @@ def test_project_docs_worker_returns_relevant_checked_in_documents():
     assert "finalizer" in result
 
 
+def test_project_docs_worker_generates_missing_index_and_reads_workflow_docs(
+    tmp_path, monkeypatch
+):
+    """Generate an index and answer from available docs when no index exists."""
+    project_dir = tmp_path
+    documents_dir = project_dir / "documents"
+    documents_dir.mkdir()
+    (documents_dir / "chat_assistant_features.md").write_text(
+        "The assistant can delegate work to specialist agents.",
+        encoding="utf-8",
+    )
+    (documents_dir / "autonomous_workflow.md").write_text(
+        "The supervisor delegates tasks to workers, and a critic reviews findings.",
+        encoding="utf-8",
+    )
+    source_dir = project_dir / "src"
+    source_dir.mkdir()
+    monkeypatch.setattr(
+        autonomous, "__file__", str(source_dir / "autonomous_graph.py")
+    )
+    result = autonomous._run_project_docs_worker(
+        "What does the orchestrator-worker do?"
+    )
+
+    assert "supervisor delegates tasks to workers" in result
+    generated_index = documents_dir / "index.md"
+    assert generated_index.is_file()
+    assert "chat_assistant_features.md" in generated_index.read_text(
+        encoding="utf-8"
+    )
+    assert "autonomous_workflow.md" in generated_index.read_text(
+        encoding="utf-8"
+    )
+
+
 def test_site_selection_searches_and_evaluates_water_supply(monkeypatch):
     """Carry water evidence through site research and into evaluation prompts."""
     searches = []
@@ -596,6 +631,9 @@ def test_retrieve_node_selects_embedding_backend(
         fake_load_embeddings_and_vector_store,
     )
     monkeypatch.setattr(graph_nodes, "get_or_init_hybrid_retriever", lambda _: None)
+    monkeypatch.setattr(
+        graph_nodes, "resolve_image_asset", lambda asset_id, extension: "available"
+    )
 
     graph_nodes.retrieve_node(
         {
@@ -630,6 +668,9 @@ def test_visual_rag_query_includes_filtered_image_candidates(monkeypatch):
         lambda use_local_embeddings: FakeVectorStore(),
     )
     monkeypatch.setattr(graph_nodes, "get_or_init_hybrid_retriever", lambda _: None)
+    monkeypatch.setattr(
+        graph_nodes, "resolve_image_asset", lambda asset_id, extension: "available"
+    )
 
     state = graph_nodes.retrieve_node(
         {
@@ -644,11 +685,253 @@ def test_visual_rag_query_includes_filtered_image_candidates(monkeypatch):
     assert image_doc in state["raw_docs"]
 
 
+def test_stale_image_records_are_removed_from_chroma():
+    """Delete image records whose extracted assets are no longer indexed."""
+    stale_id = f"image_{'a' * 64}"
+    current_id = f"image_{'b' * 64}"
+
+    class FakeVectorStore:
+        def __init__(self):
+            self.deleted_ids = []
+
+        def get(self, where, include):
+            assert where == {"kind": "image"}
+            assert include == ["metadatas"]
+            return {"ids": [stale_id, current_id]}
+
+        def delete(self, ids):
+            self.deleted_ids = ids
+
+    current_image = Document(
+        page_content="Current image",
+        metadata={"kind": "image", "image_asset_id": "b" * 64},
+    )
+    vector_store = FakeVectorStore()
+
+    graph_nodes._remove_stale_image_records(vector_store, [current_image])
+
+    assert vector_store.deleted_ids == [stale_id]
+
+
+def test_rag_generation_sends_retrieved_image_to_vision_model(
+    monkeypatch, tmp_path
+):
+    """Pass retrieved image bytes to OpenRouter for visual RAG questions."""
+    from PIL import Image
+
+    image_path = tmp_path / "retrieved.png"
+    Image.new("RGB", (8, 8), color="blue").save(image_path)
+    calls = []
+
+    class FakeVisionModel:
+        def invoke(self, messages):
+            calls.append(messages)
+            return AIMessage(content="The image is a blue square.")
+
+    image_doc = Document(
+        page_content="A blue square in the document.",
+        metadata={
+            "kind": "image",
+            "source": "visual.pdf",
+            "image_asset_id": "a" * 64,
+            "image_extension": "png",
+            "image_caption": "visual.pdf, page 1",
+            "image_page": 1,
+        },
+    )
+    monkeypatch.setattr(
+        graph_nodes, "resolve_image_asset", lambda asset_id, extension: image_path
+    )
+    monkeypatch.setattr(
+        graph_nodes, "get_vision_chat_model", lambda: FakeVisionModel()
+    )
+    monkeypatch.setattr(
+        graph_nodes,
+        "get_chat_model",
+        lambda model: pytest.fail("Visual RAG should use the vision model"),
+    )
+
+    state = {
+        "messages": [
+            HumanMessage(content="What does this image show?")
+        ],
+        "top_docs": [image_doc],
+        "selected_model": OPENROUTER_FREE_MODEL,
+    }
+
+    graph_nodes.rag_generate_node(state)
+
+    user_message = calls[0][-1]
+    assert user_message.content[0] == {
+        "type": "text",
+        "text": "What does this image show?",
+    }
+    image_block = next(
+        block for block in user_message.content if block["type"] == "image_url"
+    )
+    assert image_block["image_url"]["url"].startswith("data:image/jpeg;base64,")
+    assert state["messages"][-1].content == "[RAG] The image is a blue square."
+
+
+def test_rag_generation_degrades_cleanly_when_retrieved_image_is_missing(
+    monkeypatch,
+):
+    """Do not fail the answer when an indexed image asset disappears at runtime."""
+    calls = []
+
+    class FakeTextModel:
+        def invoke(self, messages):
+            calls.append(messages)
+            return AIMessage(
+                content="I cannot inspect the image because it is unavailable."
+            )
+
+    image_doc = Document(
+        page_content="Parallelization workflow diagram",
+        metadata={
+            "kind": "image",
+            "source": "workflows.pdf",
+            "image_asset_id": "c" * 64,
+            "image_extension": "png",
+            "image_caption": "workflows.pdf, page 8",
+        },
+    )
+    monkeypatch.setattr(
+        graph_nodes, "resolve_image_asset", lambda asset_id, extension: None
+    )
+    monkeypatch.setattr(
+        graph_nodes, "get_chat_model", lambda model: FakeTextModel()
+    )
+    monkeypatch.setattr(
+        graph_nodes,
+        "get_vision_chat_model",
+        lambda: pytest.fail("A missing image must not be sent to the vision model"),
+    )
+    state = {
+        "messages": [HumanMessage(content="Describe the diagram on page 8")],
+        "top_docs": [image_doc],
+    }
+
+    graph_nodes.rag_generate_node(state)
+
+    assert state["retrieved_images"] == []
+    assert "No accessible image asset" in calls[0][0]["content"]
+    assert state["messages"][-1].content.startswith("[RAG]")
+
+
+def test_rag_generation_handles_asset_disappearing_before_vision_encoding(
+    monkeypatch,
+):
+    """Fall back to text if an image vanishes after retrieval but before encoding."""
+    calls = []
+
+    class FakeTextModel:
+        def invoke(self, messages):
+            calls.append(messages)
+            return AIMessage(content="I cannot inspect the image because it is unavailable.")
+
+    image_doc = Document(
+        page_content="Parallelization workflow diagram",
+        metadata={
+            "kind": "image",
+            "source": "workflows.pdf",
+            "image_asset_id": "d" * 64,
+            "image_extension": "png",
+            "image_caption": "workflows.pdf, page 8",
+        },
+    )
+    resolutions = iter(["available-at-retrieval", None])
+    monkeypatch.setattr(
+        graph_nodes,
+        "resolve_image_asset",
+        lambda asset_id, extension: next(resolutions),
+    )
+    monkeypatch.setattr(
+        graph_nodes, "get_chat_model", lambda model: FakeTextModel()
+    )
+    monkeypatch.setattr(
+        graph_nodes,
+        "get_vision_chat_model",
+        lambda: pytest.fail("A vanished image must not be sent to the vision model"),
+    )
+    state = {
+        "messages": [HumanMessage(content="Describe the diagram on page 8")],
+        "top_docs": [image_doc],
+    }
+
+    graph_nodes.rag_generate_node(state)
+
+    assert state["retrieved_images"] == []
+    assert "No accessible image asset" in calls[0][0]["content"]
+    assert state["messages"][-1].content.startswith("[RAG]")
+
+
+def test_autonomous_rag_worker_handles_missing_image_during_encoding(
+    monkeypatch,
+):
+    """Keep autonomous RAG running when an image vanishes before vision encoding."""
+    class FakeTextModel:
+        def invoke(self, messages):
+            return AIMessage(
+                content="Image unavailable; answering from text context."
+            )
+
+    image_doc = Document(
+        page_content="Parallelization workflow diagram",
+        metadata={
+            "kind": "image",
+            "source": "workflows.pdf",
+            "image_asset_id": "e" * 64,
+            "image_extension": "png",
+            "image_caption": "workflows.pdf, page 8",
+        },
+    )
+    resolutions = iter(["available-at-retrieval", None])
+    monkeypatch.setattr(
+        autonomous,
+        "retrieve_node",
+        lambda state: state.update(raw_docs=[image_doc], image_docs=[image_doc]),
+    )
+
+    def fake_rerank(state):
+        state.update(
+            top_docs=[image_doc],
+            retrieved_images=graph_nodes.image_assets_for_documents([image_doc]),
+            top_relevance_score=0.9,
+        )
+        return state
+
+    monkeypatch.setattr(autonomous, "rerank_node", fake_rerank)
+    monkeypatch.setattr(
+        graph_nodes,
+        "resolve_image_asset",
+        lambda asset_id, extension: next(resolutions),
+    )
+    monkeypatch.setattr(
+        graph_nodes,
+        "get_chat_model",
+        lambda model: FakeTextModel(),
+    )
+    monkeypatch.setattr(
+        graph_nodes,
+        "get_vision_chat_model",
+        lambda: pytest.fail("A vanished image must not be sent to the vision model"),
+    )
+
+    result, retrieved_images = autonomous._run_rag_worker_with_images(
+        "Describe the diagram on page 8", "test-model"
+    )
+
+    assert result.startswith("[RAG]")
+    assert retrieved_images == []
+
+
 def test_embedding_cache_reports_progress_outside_cached_loader(
     monkeypatch, tmp_path
 ):
     """Cached initialization emits no UI callback; the uncached wrapper owns status."""
     constructed_stores = []
+    indexed_documents = []
     status_messages = []
 
     class FakeEmbeddings:
@@ -657,6 +940,15 @@ def test_embedding_cache_reports_progress_outside_cached_loader(
     class FakeVectorStore:
         def __init__(self, **kwargs):
             constructed_stores.append(kwargs)
+
+        def add_texts(self, texts, metadatas, ids):
+            indexed_documents.extend(zip(texts, metadatas, ids))
+
+        def get(self, where, include):
+            return {"ids": []}
+
+        def delete(self, ids):
+            pytest.fail(f"Unexpected stale-image deletion: {ids}")
 
     monkeypatch.setattr(
         "src.local_embeddings.LocalEmbeddingGemmaEmbeddings", FakeEmbeddings
@@ -675,6 +967,10 @@ def test_embedding_cache_reports_progress_outside_cached_loader(
 
     assert first_store is second_store
     assert len(constructed_stores) == 1
+    assert any(
+        metadata["source"] == "index.md" and "# Laddu Bullodu Document Index" in text
+        for text, metadata, _ in indexed_documents
+    )
     assert status_messages == [
         "Preparing local Hugging Face EmbeddingGemma embeddings and vector store...",
         "Vector store is ready.",
