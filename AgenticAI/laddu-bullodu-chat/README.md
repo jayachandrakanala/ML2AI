@@ -17,10 +17,10 @@
     - [Default Agentic AI Flow](#default-agentic-ai-flow)
     - [Autonomous Multi-Agent Mode](#autonomous-multi-agent-mode)
       - [Autonomous Agentic Loop](#autonomous-agentic-loop)
-      - [Run Initialization and Shared State](#run-initialization-and-shared-state)
-      - [Specialist Routing and Execution](#specialist-routing-and-execution)
-      - [Critique, Retry, and Stop Conditions](#critique-retry-and-stop-conditions)
-      - [Synthesis, Guardrails, and Persistence](#synthesis-guardrails-and-persistence)
+        - [Run Initialization and Shared State](#run-initialization-and-shared-state)
+        - [Specialist Routing and Execution](#specialist-routing-and-execution)
+        - [Critique, Retry, and Stop Conditions](#critique-retry-and-stop-conditions)
+        - [Synthesis, Guardrails, and Persistence](#synthesis-guardrails-and-persistence)
     - [Data Flow and Persistence](#data-flow-and-persistence)
   - [Key Features](#key-features)
     - [🏢 Multi-Agent Site Selection](#-multi-agent-site-selection)
@@ -37,6 +37,7 @@
     - [`src/site_selector.py`](#srcsite_selectorpy)
     - [`src/supply_chain.py`](#srcsupply_chainpy)
     - [`src/guardrails.py`](#srcguardrailspy)
+    - [`src/image_store.py`](#srcimage_storepy)
     - [`src/logger.py` and `src/metrics_logger.py`](#srcloggerpy-and-srcmetrics_loggerpy)
   - [Setup Project](#setup-project)
     - [Prerequisites](#prerequisites)
@@ -45,11 +46,11 @@
     - [3. Pull the Ollama models](#3-pull-the-ollama-models)
     - [4. Configure environment variables](#4-configure-environment-variables)
     - [5. Start the application](#5-start-the-application)
+      - [Free-tier model setup](#free-tier-model-setup)
   - [Neo4j Setup](#neo4j-setup)
   - [Runtime Data](#runtime-data)
   - [Configuration](#configuration)
   - [Running Tests](#running-tests)
-  - [LLMOps: Implementation and Advantages](#llmops-implementation-and-advantages)
   - [Screenshots](#screenshots)
   - [Concept Notes](#concept-notes)
 - [LLM Evaluation \& Observability Platforms: Comparison Guide](#llm-evaluation--observability-platforms-comparison-guide)
@@ -154,6 +155,19 @@
   - [Key Differences](#key-differences)
   - [Metrics Compared](#metrics-compared)
   - [Decision Matrix](#decision-matrix-1)
+  - [LLMOps: Implementation and Advantages](#llmops-implementation-and-advantages)
+    - [Implementation in this project](#implementation-in-this-project)
+    - [Advantages for this project](#advantages-for-this-project)
+    - [Run the regression checks](#run-the-regression-checks)
+    - [Scope and limitations](#scope-and-limitations)
+  - [ML training](#ml-training)
+  - [Steps](#steps)
+    - [1. How GLiNER Works for Custom Zero-Shot Entities](#1-how-gliner-works-for-custom-zero-shot-entities)
+      - [Applying GLiNER to Brand Threat Intelligence Labels](#applying-gliner-to-brand-threat-intelligence-labels)
+      - [Strengths \& Limitations in Carrier Feeds](#strengths--limitations-in-carrier-feeds)
+    - [2. Fine-Tuned DeBERTa-v3-large for NER](#2-fine-tuned-deberta-v3-large-for-ner)
+    - [3. Choosing Between GLiNER and Fine-Tuned DeBERTa-v3-large](#3-choosing-between-gliner-and-fine-tuned-deberta-v3-large)
+      - [Practical Production Pattern](#practical-production-pattern)
 
 ---
 
@@ -1566,3 +1580,131 @@ evaluations. The model-backed RAGAS suite in `test/test_evals_ragas.py` remains
 separate and requires the configured providers, services, and local corpus.
 Failure candidates should be reviewed and scrubbed before being added to the
 golden set; the project does not automatically promote runtime inputs.
+
+
+## ML training
+
+we are building brand threat intelligence system, assume within mobile network there are systems to capture call/voice logs/transcripts and messages. If we take complete RAW feed from those systems for 60-90 days then how to extract key words how a business/brand mentioned (can be used) by the spammers. suggest best models and ETL pipelines for this task.
+
+## Steps
+
+To extract how spammers mention or impersonate businesses across 60–90 days of raw telecom call transcripts and SMS/RCS logs, the optimal architecture pairs a tiered ETL pipeline (AWS Glue + Apache Spark/Ray) for high-volume normalization and PII redaction with a two-stage AI/NLP pipeline (SageMaker AI + Bedrock) that separates cheap, high-throughput entity/keyword discovery from deep LLM campaign reasoning.
+Processing 60–90 days of raw carrier-scale feeds directly through a large LLM is cost-prohibitive and unnecessary; filtering and clustering first cuts LLM token volume by >95%.
+
+1. End-to-End Architecture & ETL Pipeline
+
+Hide Code
+Download diagram SVG
+ASCII
+[Raw Carrier Feeds: SMS/MMS Logs + Voice ASR Transcripts + CDR Metadata]
+       │
+       ▼
+  Stage 1: AWS Glue (Ingest, Deduplicate, PII Redaction, Normalize & Iceberg Partition)
+       │
+       ▼
+  Stage 2: Amazon SageMaker Processing / Batch Transform (High-Throughput NLP)
+   ├── Track A: Fine-Tuned NER + Fuzzy/Phonetic Brand Matching (Spammers use typosquatting)
+   └── Track B: Embeddings + HDBSCAN Clustering + c-TF-IDF (Campaign & Lure Extraction)
+       │
+       ▼
+  Stage 3: Amazon Bedrock Batch Inference (LLM Synthesis & Threat Taxonomy)
+   └── Extract exact impersonation hooks, urgency lures, URLs/callbacks & brand sentiment
+       │
+       ▼
+  [Threat Intelligence Store: OpenSearch / Neo4j Graph + Brand Alerting API]
+Use code with caution.
+
+Stage 1: Distributed ETL & Hygiene (AWS Glue / Spark)
+
+• Ingestion & Partitioning: Land raw JSON/Parquet logs into S3 using Apache Iceberg partitioned by event_date and channel (voice_asr vs. sms).
+• PII Redaction & Compliance (Critical in Telecom): Run AWS Glue Sensitive Data Detection or Microsoft Presidio inside Spark workers to mask subscriber MSISDNs, SSNs, and account numbers while hashing caller/sender IDs (SHA-256 with salt) so campaign graphs can still link repeat offenders.
+• Text & ASR Normalization:
+	• Strip carrier boilerplate, timestamps, and ASR disfluencies ("uh", "um").
+	• Normalize leet-speak / homoglyphs common in SMS spam (e.g., PayPa1, W3llsFarg0, A-m-a-z-o-n) and phonetic ASR errors common in voice transcripts (e.g., "Chase Bank" transcribed as "chaste bank" or "Wells Fargo" as "well's far go").
+• Deduplication (MinHash LSH): Spammers send millions of slightly mutated templates (changing only a tracking URL or name). Run MinHash Locality-Sensitive Hashing (LSH) in Spark to collapse 100M+ raw messages into unique template families with volume counts.
+
+2. Best Models for Keyword, Brand & Lure Extraction
+
+Because spammers rarely spell brand names cleanly and rely on shifting social-engineering scripts, use a three-layer model stack:
+
+Layer	Purpose	Recommended Models	Deployment
+1. Brand & Entity Extraction (NER)	Detect explicit and obfuscated brand mentions (ORG), URLs, phone numbers, and fake department names.	GLiNER (gliner_medium-v2.1 or large) for zero-shot custom entity types (brand_impersonated, payment_method, lure_type), or a fine-tuned DeBERTa-v3-large NER model.	SageMaker Batch Transform (GPU g5.xlarge / g5.2xlarge)
+2. Campaign Clustering & Keyword Mining	Group 60–90 days of messages/calls into spam campaigns and surface the exact keywords/phrases associated with each brand.	Embeddings: BAAI/bge-large-en-v1.5 or intfloat/e5-large-v2 (fast, high semantic accuracy on short/noisy text).
+Clustering & Keywords: BERTopic (UMAP + HDBSCAN + c-TF-IDF).	SageMaker Processing (Ray / PyTorch)
+3. Deep Intent & Lure Extraction	Analyze cluster centroids and edge cases to classify how the brand is weaponized (e.g., fake fraud alert, missed delivery, refund scam, tech support).	Claude 3.5 Haiku / Sonnet or Llama 3.3 70B via Amazon Bedrock Batch Inference (50% cheaper than real-time).	Amazon Bedrock (Structured JSON Output)
+
+
+Why This Combination Works Best
+
+• Why GLiNER + Fuzzy/Phonetic Matching: Standard spaCy NER misses obfuscated SMS brands and ASR misspellings. Combining GLiNER with RapidFuzz (Jaro-Winkler distance) and Double Metaphone (phonetic matching against a curated dictionary of top target brands) catches both visual and voice-transcription spoofs.
+• Why BERTopic (c-TF-IDF) over Plain TF-IDF: Plain TF-IDF across 90 days drowns in generic telecom words ("press", "call", "message"). Class-based TF-IDF (c-TF-IDF) isolates words that are uniquely statistically distinctive to one spam cluster targeting one brand (e.g., "USPS + warehouse + incomplete + street + redelivery" vs. "GeekSquad + auto-renewal + $399.99 + cancel").
+• Why Bedrock Batch Inference: Once HDBSCAN groups millions of records into a few thousand distinct spam campaigns, sending only the top 10 representative samples per cluster to an LLM yields complete, structured threat intelligence at minimal cost.
+
+3. Handling Voice Transcripts vs. SMS/MMS Differently
+
+• SMS / MMS Logs: High volume, short text, heavy URL/short-code obfuscation. Prioritize homoglyph normalization, URL domain/redirect expansion (in a sandboxed Glue/Lambda step), and MinHash deduplication.
+• Voice Call Transcripts (ASR): Longer, conversational, multi-turn, noisy. Run a speaker-diarization filter (analyze only the caller/robocall channel, not the victim) and extract n-grams (2- to 4-word phrases) around brand mentions (e.g., "calling from the fraud department at [Brand]", "your [Brand] prime membership").
+
+
+If you share a bit more context, I can refine this into a concrete blueprint:
+• Approximate daily volume of SMS logs and voice transcripts (e.g., millions vs. billions of records/day)
+• Whether you are monitoring a known watchlist of enterprise brands or need unsupervised discovery of any brand being impersonated
+• Whether this needs to run strictly on-prem / private VPC due to carrier data-residency rules
+
+
+### 1. How GLiNER Works for Custom Zero-Shot Entities
+
+**GLiNER** is a compact, encoder-based Named Entity Recognition (NER) model that performs **zero-shot extraction of arbitrary entity types** without retraining or large generative LLM prompts. Rather than predicting a fixed set of class IDs (such as `PERSON`, `ORG`, `LOC`), GLiNER encodes candidate text spans and matches them directly against representations of your requested label names (such as `brand_impersonated`, `payment_method`, and `lure_type`).
+
+* **How Span-to-Label Matching Operates:** A bidirectional transformer backbone produces contextual token representations from the input message or call transcript, while entity label prompts are embedded into the same representation space. Candidate spans up to a configured maximum token length are scored against each label prompt, allowing you to change or add entity labels at inference time.
+* **`gliner_medium-v2.1` vs. `large`:**
+* `gliner_medium-v2.1` balances throughput and accuracy well for high-volume batch scoring across SMS/RCS templates and voice ASR turns, offering faster GPU execution and lower memory footprint.
+* `gliner_large` provides higher capacity for subtle phrasing, noisy ASR transcripts, and nuanced label boundaries when compute budget allows.
+
+
+
+#### Applying GLiNER to Brand Threat Intelligence Labels
+
+In spam and phishing transcripts, custom labels work best when phrased as clear, distinct semantic concepts rather than terse or overlapping codes:
+
+* `brand_impersonated`: Extracts the organization, bank, carrier, retailer, or platform being spoofed (including normalized variants like `Amaz0n` or `Well's Far Go` when pre-normalized).
+* `payment_method`: Captures requested or referenced payment rails and instruments—such as `wire transfer`, `Zelle`, `gift card`, `crypto`, `debit card`, or `auto-renewal` billing references.
+* `lure_type`: Captures the social-engineering hook or pretext—such as `account suspended`, `fraud alert`, `missed package delivery`, `past-due toll`, or `refund verification`.
+
+#### Strengths & Limitations in Carrier Feeds
+
+* **Strengths:** Fast, deterministic-style structured span extraction; no LLM token billing per message; easy to add new scam concepts (e.g., `callback_number` or `fake_department`) without collecting thousands of labeled training examples first.
+* **Limitations:** Span extractors locate **text spans** that match a label—they do not natively judge whether a mention is malicious vs. benign without downstream context/intent rules, and phrasing a label too vaguely (e.g., `lure` vs. `social engineering urgency lure`) can cause overlapping or noisy spans.
+
+---
+
+### 2. Fine-Tuned DeBERTa-v3-large for NER
+
+**DeBERTa-v3-large** uses disentangled relative positional attention and replaced-token detection pretraining, making it strong at capturing syntactic context and local word relationships in noisy text. When fine-tuned for NER (typically via token classification or span classification on labeled telecom/scam data), it specializes tightly in your exact schema.
+
+* **Why Fine-Tuning Helps:** Once you have labeled examples from carrier SMS logs and ASR transcripts—covering carrier slang, short codes, call-center scripts, and spoofed brand patterns—a fine-tuned `DeBERTa-v3-large` model can achieve high precision and recall on your exact taxonomy.
+* **Trade-offs vs. Zero-Shot GLiNER:**
+* Requires **annotated training data** and a fine-tuning/evaluation loop before deployment.
+* Adding a new entity label generally requires re-labeling and retraining rather than simply passing a new label string at inference time.
+* `large` size means heavier GPU compute than smaller encoders, so it is typically paired with deduplicated templates or high-value candidate slices rather than every raw event blindly.
+
+
+
+---
+
+### 3. Choosing Between GLiNER and Fine-Tuned DeBERTa-v3-large
+
+| Dimension | GLiNER (`medium-v2.1` / `large`) | Fine-Tuned `DeBERTa-v3-large` NER |
+| --- | --- | --- |
+| **Label Flexibility** | High—add or rename entity types without retraining | Lower—tied to training label schema until retrained |
+| **Upfront Labeling Need** | Low—works zero-shot on custom entity names | High—needs domain-labeled spans for best accuracy |
+| **Domain Adaptation** | Good out of the box; stronger with clean label prompts | Very strong on specialized telecom/scam patterns once tuned |
+| **Best Role in Pipeline** | Rapid discovery, new scam verticals, zero-shot prototyping | Locked-in high-precision extraction on stabilized entity types |
+
+#### Practical Production Pattern
+
+Start with **GLiNER** (`gliner_medium-v2.1` for throughput, `gliner_large` for higher-recall batches) to extract `brand_impersonated`, `payment_method`, and `lure_type` immediately and test label definitions against real 60–90 day carrier samples. As your threat taxonomy stabilizes and you log analyst/LLM corrections, use those verified spans to fine-tune **DeBERTa-v3-large** for high-precision production runs—or keep GLiNER running alongside it to catch emerging entity types before your retraining cycle catches up.
+
+
+![alt text](./images/imagek1.png)
+
