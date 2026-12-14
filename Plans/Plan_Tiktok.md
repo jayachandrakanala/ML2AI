@@ -320,7 +320,7 @@ Fine ranking evaluates a few hundred candidates and models interactions between 
 ### Example blended score
 
 $$
-	ext{Final Score} = w_1 P(Like) + w_2 P(Share) + w_3 E(WatchDuration) - w_4 P(	ext{Repetitive})
+\text{Final Score} = w_1 P(\text{Like}) + w_2 P(\text{Share}) + w_3 E(\text{WatchDuration}) - w_4 P(\text{Repetitive})
 $$
 
 Weights are adjusted to support platform goals such as:
@@ -485,12 +485,12 @@ Update online user or feature state
 Next recommendation request reads refreshed state
 ```
 
-| Layer | Role in the conceptual pipeline |
-|---|---|
-| Edge collectors (for example, Flume or Scribe) | Collect and structure events near request-serving infrastructure, then forward them to downstream systems. |
-| Event transport (for example, Kafka) | Partition, buffer, and distribute events so consumers can process them independently. Retention and delivery guarantees depend on configuration. |
-| Stream processing (for example, Flink) | Process events continuously, enrich them with content context, and update derived features or state. |
-| Online serving or parameter store | Make current user and model features available to retrieval and ranking requests. |
+| Layer                                          | Role in the conceptual pipeline                                                                                                                  |
+| ---------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Edge collectors (for example, Flume or Scribe) | Collect and structure events near request-serving infrastructure, then forward them to downstream systems.                                       |
+| Event transport (for example, Kafka)           | Partition, buffer, and distribute events so consumers can process them independently. Retention and delivery guarantees depend on configuration. |
+| Stream processing (for example, Flink)         | Process events continuously, enrich them with content context, and update derived features or state.                                             |
+| Online serving or parameter store              | Make current user and model features available to retrieval and ranking requests.                                                                |
 
 For example, a stream processor could join a viewing event with an item's precomputed category, audio, or visual features, then update short-term interest signals. Actual end-to-end delay varies with the system and is not guaranteed by the choice of these technologies alone.
 
@@ -602,11 +602,11 @@ This avoids reconstructing every full item vector during scoring. The storage es
 
 The original notes separate a user representation into three conceptual time horizons:
 
-| Profile layer | Example contents | Typical timescale |
-|---|---|---|
-| Static or slowly changing features | Language, device, and account attributes | Long-lived, subject to update and retention rules |
-| Long-term preference | Repeated topics and durable interest patterns | Weeks or months |
-| Short-term intent | Recent sequence, session activity, and immediate context | Seconds or minutes |
+| Profile layer                      | Example contents                                         | Typical timescale                                 |
+| ---------------------------------- | -------------------------------------------------------- | ------------------------------------------------- |
+| Static or slowly changing features | Language, device, and account attributes                 | Long-lived, subject to update and retention rules |
+| Long-term preference               | Repeated topics and durable interest patterns            | Weeks or months                                   |
+| Short-term intent                  | Recent sequence, session activity, and immediate context | Seconds or minutes                                |
 
 These signals may be combined by a user tower into the query representation used for retrieval. A transient interaction should be able to affect near-term recommendations without necessarily overwriting stable preferences. For example, watching one cat video might add a few related candidates in the short term while leaving a long-standing interest profile largely unchanged.
 

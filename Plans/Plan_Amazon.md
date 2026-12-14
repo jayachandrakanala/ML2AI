@@ -127,20 +127,20 @@ Domain decomposition helps teams evolve business capabilities independently. A b
 
 ### 3.1 Core bounded contexts
 
-| Domain | Responsibilities | Example data |
-|---|---|---|
-| Buyer identity | Accounts, preferences, addresses, authorization | Buyer profile, saved addresses |
-| Seller management | Seller onboarding, permissions, policies, performance | Seller account, eligibility |
-| Catalog / product information | Product definitions, attributes, variations, media | Product, category, parent-child variation |
-| Offers and pricing | Seller-specific offer, price, shipping terms, availability | Offer, price, fulfillment method |
-| Inventory | Available, reserved, and inbound quantities | Stock by item and fulfillment location |
-| Cart | Buyer-selected items and quantities | Cart document, item selections |
-| Order | Purchase intent and order lifecycle | Order, line item, state transition |
-| Payment | Authorization, capture, refund, settlement | Payment intent, transaction references |
-| Fulfillment | Picking, packing, shipment creation | Fulfillment order, package |
-| Delivery | Carrier handoff, tracking, delivery confirmation | Route, shipment event |
-| Search and discovery | Query indexing, filters, relevance | Search document, facets |
-| Recommendations | Candidate generation, ranking, personalization | Features, embeddings, recommendations |
+| Domain                        | Responsibilities                                           | Example data                              |
+| ----------------------------- | ---------------------------------------------------------- | ----------------------------------------- |
+| Buyer identity                | Accounts, preferences, addresses, authorization            | Buyer profile, saved addresses            |
+| Seller management             | Seller onboarding, permissions, policies, performance      | Seller account, eligibility               |
+| Catalog / product information | Product definitions, attributes, variations, media         | Product, category, parent-child variation |
+| Offers and pricing            | Seller-specific offer, price, shipping terms, availability | Offer, price, fulfillment method          |
+| Inventory                     | Available, reserved, and inbound quantities                | Stock by item and fulfillment location    |
+| Cart                          | Buyer-selected items and quantities                        | Cart document, item selections            |
+| Order                         | Purchase intent and order lifecycle                        | Order, line item, state transition        |
+| Payment                       | Authorization, capture, refund, settlement                 | Payment intent, transaction references    |
+| Fulfillment                   | Picking, packing, shipment creation                        | Fulfillment order, package                |
+| Delivery                      | Carrier handoff, tracking, delivery confirmation           | Route, shipment event                     |
+| Search and discovery          | Query indexing, filters, relevance                         | Search document, facets                   |
+| Recommendations               | Candidate generation, ranking, personalization             | Features, embeddings, recommendations     |
 
 Services should define clear ownership and contracts. A microservice boundary is not valuable by itself; it should reduce coupling or enable independent scaling, deployment, or team ownership.
 
@@ -234,15 +234,15 @@ A product and an offer are not the same entity. One product can have multiple se
 
 An offer model may include:
 
-| Field | Example meaning |
-|---|---|
-| Product ID | Catalog item being offered |
-| Seller ID | Seller providing the offer |
-| Price and currency | Current seller price |
-| Fulfillment method | Platform-fulfilled or seller-fulfilled |
-| Shipping promise | Estimated delivery options |
+| Field               | Example meaning                          |
+| ------------------- | ---------------------------------------- |
+| Product ID          | Catalog item being offered               |
+| Seller ID           | Seller providing the offer               |
+| Price and currency  | Current seller price                     |
+| Fulfillment method  | Platform-fulfilled or seller-fulfilled   |
+| Shipping promise    | Estimated delivery options               |
 | Inventory reference | Available quantity or inventory location |
-| Offer status | Active, suppressed, or unavailable |
+| Offer status        | Active, suppressed, or unavailable       |
 
 ### 5.3 Search indexing
 
@@ -450,12 +450,12 @@ Latency goals such as retrieving hundreds of candidates in a few milliseconds ar
 
 Caching reduces repeated work and protects backends, but every cache needs a defined freshness and failure strategy.
 
-| Layer | Typical use | Important considerations |
-|---|---|---|
-| CDN / edge cache | Static assets and carefully selected public content | Cache keys, invalidation, privacy, geographic behavior |
-| Application cache | Frequently read product or offer projections | TTL, stampede prevention, stale-read tolerance |
-| Distributed in-memory cache | Hot records, sessions, or derived results | Eviction, replication, failover, memory limits |
-| Database buffer cache | Frequently accessed persisted data | Managed by database and workload behavior |
+| Layer                       | Typical use                                         | Important considerations                               |
+| --------------------------- | --------------------------------------------------- | ------------------------------------------------------ |
+| CDN / edge cache            | Static assets and carefully selected public content | Cache keys, invalidation, privacy, geographic behavior |
+| Application cache           | Frequently read product or offer projections        | TTL, stampede prevention, stale-read tolerance         |
+| Distributed in-memory cache | Hot records, sessions, or derived results           | Eviction, replication, failover, memory limits         |
+| Database buffer cache       | Frequently accessed persisted data                  | Managed by database and workload behavior              |
 
 Redis, Memcached, and managed services such as ElastiCache are common options. Cache misses must not create uncontrolled surges against the system of record; request coalescing, rate limits, and backpressure can help.
 
@@ -465,14 +465,14 @@ Redis, Memcached, and managed services such as ElastiCache are common options. C
 
 No single data store is optimal for every workload. Polyglot persistence chooses stores according to access patterns, consistency requirements, and operational skills.
 
-| Data need | Possible store type | Example technologies |
-|---|---|---|
-| Financial or relational transactions | Relational database | PostgreSQL, MySQL, Aurora |
-| High-volume key-based records | Key-value or document database | DynamoDB, Cassandra |
-| Full-text search and facets | Search index | OpenSearch, Elasticsearch |
-| Cache and ephemeral state | In-memory key-value store | Redis, Memcached |
-| Relationships and graph traversal | Graph database | Neptune |
-| Event history and analytics | Object storage / lakehouse | S3 with Iceberg or similar |
+| Data need                            | Possible store type            | Example technologies       |
+| ------------------------------------ | ------------------------------ | -------------------------- |
+| Financial or relational transactions | Relational database            | PostgreSQL, MySQL, Aurora  |
+| High-volume key-based records        | Key-value or document database | DynamoDB, Cassandra        |
+| Full-text search and facets          | Search index                   | OpenSearch, Elasticsearch  |
+| Cache and ephemeral state            | In-memory key-value store      | Redis, Memcached           |
+| Relationships and graph traversal    | Graph database                 | Neptune                    |
+| Event history and analytics          | Object storage / lakehouse     | S3 with Iceberg or similar |
 
 ### 11.1 Partitioning and replication
 
@@ -605,14 +605,14 @@ Non-blocking I/O improves connection concurrency for I/O-bound services; it does
 
 ### 13.6 Operational tuning checklist
 
-| Area | Example to validate | Operational concern |
-|---|---|---|
-| Linux socket backlog | `net.core.somaxconn` | Align OS, container, and service listen backlogs. |
-| Memory and persistence | Redis memory policy and snapshot configuration | Leave headroom for persistence and replication; test fork behavior. |
-| Vector metric | Inner product or cosine distance | Ensure the metric matches training and vector normalization. |
-| Redis I/O threads | Version- and workload-specific setting | Benchmark protocol I/O benefit and CPU contention. |
-| Lettuce topology refresh | Supported adaptive refresh settings | Avoid stale routing and excessive refresh traffic. |
-| TCP behavior | `TCP_NODELAY` where appropriate | Benchmark latency and packet overhead rather than assuming improvement. |
+| Area                     | Example to validate                            | Operational concern                                                     |
+| ------------------------ | ---------------------------------------------- | ----------------------------------------------------------------------- |
+| Linux socket backlog     | `net.core.somaxconn`                           | Align OS, container, and service listen backlogs.                       |
+| Memory and persistence   | Redis memory policy and snapshot configuration | Leave headroom for persistence and replication; test fork behavior.     |
+| Vector metric            | Inner product or cosine distance               | Ensure the metric matches training and vector normalization.            |
+| Redis I/O threads        | Version- and workload-specific setting         | Benchmark protocol I/O benefit and CPU contention.                      |
+| Lettuce topology refresh | Supported adaptive refresh settings            | Avoid stale routing and excessive refresh traffic.                      |
+| TCP behavior             | `TCP_NODELAY` where appropriate                | Benchmark latency and packet overhead rather than assuming improvement. |
 
 Kernel parameters and Redis settings are deployment-specific. Validate changes against the target OS, managed-service restrictions, and measured workload.
 
@@ -656,15 +656,15 @@ Rate limiting, circuit breaking, bulkheads, timeouts, and backpressure protect s
 
 ### 14.3 Distributed architecture patterns
 
-| Pattern | Benefit | Important trade-off |
-|---|---|---|
-| Microservices | Independent ownership and scaling by domain | Network failures, operational complexity, distributed data |
-| Event-driven architecture | Decouples producers and consumers; buffers work | Eventual consistency, duplicate delivery, ordering |
-| CQRS | Read models optimized independently from writes | Projection lag and rebuild complexity |
-| Sharding and partitioning | Spreads data and throughput across nodes | Hot keys, cross-shard operations, resharding |
-| Read replicas | More read capacity and regional access | Replication lag and stale reads |
-| Service mesh | Standardizes service traffic and telemetry | Extra operational and runtime complexity |
-| Cell-based architecture | Limits failure blast radius | Cell placement, migration, and cross-cell workflows |
+| Pattern                   | Benefit                                         | Important trade-off                                        |
+| ------------------------- | ----------------------------------------------- | ---------------------------------------------------------- |
+| Microservices             | Independent ownership and scaling by domain     | Network failures, operational complexity, distributed data |
+| Event-driven architecture | Decouples producers and consumers; buffers work | Eventual consistency, duplicate delivery, ordering         |
+| CQRS                      | Read models optimized independently from writes | Projection lag and rebuild complexity                      |
+| Sharding and partitioning | Spreads data and throughput across nodes        | Hot keys, cross-shard operations, resharding               |
+| Read replicas             | More read capacity and regional access          | Replication lag and stale reads                            |
+| Service mesh              | Standardizes service traffic and telemetry      | Extra operational and runtime complexity                   |
+| Cell-based architecture   | Limits failure blast radius                     | Cell placement, migration, and cross-cell workflows        |
 
 ---
 

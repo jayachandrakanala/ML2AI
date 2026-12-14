@@ -1,0 +1,9 @@
+langchain>=1.5.0,<2.0.0
+langchain-core>=1.9.0,<2.0.0
+langgraph>=1.2.0,<2.0.0
+pydantic>=2.0.0,<3.0.0
+
+# Model provider integrations (keep only the providers you use)
+# langchain-google-genai>=4.0.0,<5.0.0
+# langchain-openai>=1.0.0,<2.0.0
+# langchain-anthropic>=0.3.0,<2.0.0

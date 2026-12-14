@@ -1701,10 +1701,39 @@ In spam and phishing transcripts, custom labels work best when phrased as clear,
 | **Domain Adaptation** | Good out of the box; stronger with clean label prompts | Very strong on specialized telecom/scam patterns once tuned |
 | **Best Role in Pipeline** | Rapid discovery, new scam verticals, zero-shot prototyping | Locked-in high-precision extraction on stabilized entity types |
 
+Combining GLiNER (Generalist and Lightweight Model for Named Entity Recognition) with RapidFuzz creates a fast, low-cost entity extraction and normalization (entity linking) pipeline.
+
+In this architecture, GLiNER acts as the semantic extractor to pull unstructured entities out of raw text, while RapidFuzz acts as the high-speed fuzzy matcher to map those extracted spans to canonical records in a database or dictionary.
+
+Why Combine Them?
+
+• Zero-Shot Extraction + Deterministic Linking. GLiNER identifies custom entity types without needing retraining or massive LLM API calls. RapidFuzz then resolves typos, abbreviations, and formatting quirks against a known catalog.
+• CPU-Friendly Speed. Both libraries are designed for high throughput on standard CPUs. GLiNER uses a compact span-based transformer architecture, and RapidFuzz relies on a C++ backend with SIMD optimizations.
+• Data Privacy & Cost. Running both locally keeps sensitive documents off external APIs and eliminates per-token inference costs.
+
 #### Practical Production Pattern
 
 Start with **GLiNER** (`gliner_medium-v2.1` for throughput, `gliner_large` for higher-recall batches) to extract `brand_impersonated`, `payment_method`, and `lure_type` immediately and test label definitions against real 60–90 day carrier samples. As your threat taxonomy stabilizes and you log analyst/LLM corrections, use those verified spans to fine-tune **DeBERTa-v3-large** for high-precision production runs—or keep GLiNER running alongside it to catch emerging entity types before your retraining cycle catches up.
 
 
+Choosing the Right RapidFuzz Scorer
+
+Depending on the types of entities GLiNER extracts, swapping the scorer parameter in process.extractOne() improves matching accuracy:
+• fuzz.WRatio (Weighted Ratio). Best general-purpose default; automatically balances partial matches, word order, and length differences.
+• fuzz.token_sort_ratio. Best for person names or multi-word titles where words might be swapped (e.g., "Smith, John" vs. "John Smith").
+• fuzz.token_set_ratio. Best when the extracted span contains extra filler words or missing middle names (e.g., "Bank of America" vs. "Bank of America Corp N.A.").
+• fuzz.partial_ratio. Best for matching short abbreviations or substrings inside longer canonical names.
+
+
 ![alt text](./images/imagek1.png)
 
+
+How A2A Works
+
+A2A relies on established web standards (like HTTP, JSON-RPC 2.0, and Server-Sent Events) to manage interactions between a client agent (initiating a request) and a remote agent (performing a specialized task):
+• Capability Discovery. Remote agents publish a standardized JSON metadata file called an Agent Card (typically hosted at a well-known URL). This card advertises the agent's identity, skills, endpoint URL, and authentication requirements.
+• Task Management. Communication is structured around a defined "Task" lifecycle. Agents can pass context, ask follow-up questions, handle long-running asynchronous processes, and return final outputs known as artifacts.
+• Modality Negotiation. Agents agree on the best format to exchange information, supporting plain text, forms, structured JSON, audio, and video.
+• Opaque Execution. Agents collaborate strictly through the protocol's interface without sharing their underlying code, reasoning steps, or private data
+
+![alt text](image.png)

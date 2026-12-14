@@ -1,4 +1,5 @@
 # OpenTelemetry Phoenix Arize
+
 http://localhost:6006/projects/UHJvamVjdDoy/spans?timeRangeKey=7d
 
 https://graphacademy.neo4j.com/categories/cypher
@@ -10,9 +11,6 @@ https://platform.openai.com/home
 https://console.groq.com/keys
 
 https://openrouter.ai/workspaces/default/logs
-
-
-
 
 https://drive.google.com/file/d/1hJY4hVWsSwgIGF_D5FFIC6pqPQaVEYsi/edit
 
