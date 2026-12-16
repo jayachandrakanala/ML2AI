@@ -1,3 +1,5 @@
+# Interview Plans and Job Listings
+
 ## KPMG: AI Architect - Director
 
 - [View the KPMG job listing](https://www.kpmguscareers.com/jobdetail/?jobId=133595)
@@ -132,3 +134,171 @@ When tailoring your resume or preparing for interviews, frame your past enterpri
 - Tailor your resume summary and top bullet points specifically for this T-Mobile Principal FDE posting.
 - Draft a "30-60-90 Day Technical Vision" for standing up shared agentic AI foundations across an FDE practice.
 - Prepare for the Principal-level system design interview, such as designing a CPNI-compliant multi-agent billing and care assistant.
+
+## Humana: Lead AI Applied Engineer
+
+- [View the Humana job listing](https://humana.wd5.myworkdayjobs.com/en-US/Humana_External_Career_Site/job/Lead-AI-Applied-Engineer_R-425558)
+- **Talent acquisition contact:** Wayne Meadows, Humana's Talent Acquisition Team
+- **Email:** wmeadows@humana.com
+
+### About the role
+
+> Become a part of our caring community.
+
+You have shipped AI products before. You understand the difference between a demo and a production system. You have strong opinions about evaluation frameworks because you have experienced the consequences of operating without them. You are at your best when you own architecture decisions while continuing to build and deliver critical code yourself.
+
+We build the platform that transforms millions of clinical documents into trusted, actionable data. Our systems use large language models (LLMs) to read medical records, extract structured facts, answer complex questions with citations back to source documents, and route complex cases to human experts. The output of these systems supports healthcare decisions that impact real members.
+
+As a Lead AI Applied Engineer, you will provide technical leadership for AI-enabled products and platforms, define architectural direction, establish engineering standards, and personally design and build the most critical components of our systems. You will lead through both technical expertise and execution, helping the team deliver reliable, scalable, and auditable AI solutions in a highly regulated healthcare environment.
+
+### Why join us
+
+- Lead the architecture of production AI systems where LLMs are foundational to the product experience.
+- Make key technical decisions regarding model selection, system boundaries, platform architecture, and build-versus-buy strategies.
+- Own the highest-risk and highest-impact technical challenges involving reliability, explainability, and correctness.
+- Influence engineering culture and establish standards that shape how the team builds and ships AI products.
+- Work on systems operating at meaningful scale, processing millions of documents and supporting healthcare decisions across a large member population.
+- Partner with highly skilled engineers while remaining deeply hands-on in coding, design, and production operations.
+- Simplify complex solutions and drive pragmatic engineering decisions that maximize business value.
+
+### Key responsibilities
+
+- Own the architecture, design, and evolution of full-stack AI applications, including LLM pipelines, retrieval systems, agentic workflows, human-in-the-loop processes, and supporting platform services.
+- Design and implement scalable AI solutions that prioritize reliability, accuracy, auditability, performance, and cost efficiency.
+- Build and maintain the most complex and high-risk system components where architecture and implementation decisions have significant business impact.
+- Define and enforce engineering standards for AI systems, including evaluation methodologies, structured outputs, observability, testing, fallback strategies, latency optimization, and cost controls.
+- Lead technical design reviews and guide architecture decisions related to platform capabilities, AI systems, integrations, infrastructure, and software patterns.
+- Evaluate and recommend technologies, frameworks, AI models, and third-party solutions based on technical and business requirements.
+- Translate ambiguous business goals into clear technical strategies, roadmaps, and executable workstreams.
+- Provide technical leadership across multiple projects, ensuring alignment with architectural standards and long-term platform objectives.
+- Mentor and coach engineers through design reviews, code reviews, pair programming, and technical guidance.
+- Partner with product, engineering, clinical, and operational stakeholders to deliver solutions that meet business and regulatory requirements.
+- Own operational excellence, including deployment strategies, monitoring, incident management, and production reliability.
+- Ensure all solutions comply with privacy, security, governance, and audit requirements within a regulated healthcare environment.
+
+### Required qualifications
+
+- Bachelor's degree in Computer Science, Engineering, or a related technical field, or equivalent practical experience.
+- 8+ years of software engineering experience, including experience designing and operating production systems at scale.
+- Proven track record of delivering AI-enabled products or platforms into production environments.
+- Deep hands-on experience integrating and operating LLMs within business-critical workflows.
+- Experience designing systems that leverage structured outputs, tool calling, retrieval-augmented generation (RAG), agentic workflows, orchestration frameworks, and evaluation pipelines.
+- Experience making architectural decisions for systems where AI is a core component of the product experience.
+- Demonstrated success leading technical initiatives across engineering teams, including architecture reviews, technical planning, mentoring, and delivery execution.
+- Strong programming skills in Python and/or TypeScript/JavaScript.
+- Experience designing and operating distributed systems, APIs, data platforms, and cloud-native applications.
+- Strong understanding of reliability engineering, system performance, scalability, and operational excellence.
+- Ability to balance technical tradeoffs involving quality, latency, cost, security, and maintainability.
+
+### Preferred qualifications
+
+- Experience taking AI products from concept through production deployment and long-term operational ownership.
+- Experience developing AI systems where LLMs are part of critical decision-support or operational workflows.
+- Expertise in evaluation frameworks, benchmark datasets, regression testing, model quality measurement, and human review processes.
+- Experience with agentic systems, Model Context Protocol (MCP), workflow orchestration, multi-step reasoning frameworks, and AI observability platforms.
+- Experience with React, Next.js, modern frontend technologies, and full-stack application development.
+- Experience deploying and managing workloads using Kubernetes, Docker, modern CI/CD platforms, and cloud-native technologies.
+- Experience with Google Cloud Platform, Azure, AWS, Vertex AI, or comparable AI and cloud infrastructure platforms.
+- Experience working in highly regulated industries such as healthcare, financial services, or government.
+- Knowledge of privacy, compliance, security, and governance frameworks impacting AI and data-driven applications.
+- Experience implementing AI-assisted development practices that improve engineering productivity and delivery speed.
+- Excellent communication, collaboration, problem-solving, and leadership skills.
+
+### Leadership expectations
+
+- Lead through technical excellence, sound engineering judgment, and hands-on execution.
+- Establish standards that drive consistency, reliability, and quality across the engineering organization.
+- Influence architectural direction while balancing innovation with operational stability.
+- Foster a culture of ownership, continuous learning, mentorship, and accountability.
+- Drive alignment across teams and stakeholders to ensure successful delivery of strategic initiatives.
+
+### Success in this role
+
+Successful candidates are passionate about building production-grade AI systems where correctness, transparency, and reliability matter. You enjoy solving difficult engineering problems, making thoughtful architectural decisions, and helping teams deliver high-impact solutions.
+
+You are equally comfortable defining system architecture, mentoring engineers, reviewing designs, responding to production incidents, and writing code for the most critical parts of the platform.
+
+### Technology stack
+
+- TypeScript
+- React / Next.js
+- Python
+- PostgreSQL
+- Gemini on Vertex AI
+- OCR and Document AI technologies
+- Docker
+- Kubernetes
+- Modern CI/CD platforms and tooling
+
+### Additional information
+
+This role operates in a highly regulated environment. Responsible handling of sensitive and protected data is a fundamental requirement and a core part of our engineering culture. Success in this role requires a commitment to building secure, compliant, auditable, and trustworthy AI systems.
+
+**Work style:** This position follows a hybrid work schedule, requiring employees to work three days per week in the office and the remaining days remotely. Qualified candidates must currently reside within, or be willing to relocate to, a commutable distance from one of the talent markets.
+
+**Tag:** `#enterpriseAI`
+
+## Humana: Senior AI Security Architect (R-418400)
+
+- [View the Humana job listing](https://humana.wd5.myworkdayjobs.com/en-US/Humana_External_Career_Site/job/Senior-AI-Security-Architect_R-418400)
+- **Talent acquisition contact:** James Philip Paliza, Humana's Talent Acquisition Team
+- **Email:** JPaliza@humana.com
+
+### Initial screening questions
+
+- Do you have at least 2 years of experience designing and implementing cybersecurity architectures for enterprise applications, system, or cloud environments?
+- Do you have a tleast 1 year of hand-on experience securing Artificial Intelligence (AI), Machine learning (ML), or Generative AI (GenAi) solutions?
+- Have you conducted threat modeling, security risk assessment, or security architecture reviews for enterprise-scale applications or platforms?
+- Do you have experience developing or implementing security controls and requirements for Generative AI, Large Language Models (LLMs), AI Agents, or Agentic AI solutions?
+- Do you have experience applying AI security frameworks or standards such as NIST AI RMF, OWASP Top 10 for LLM Applications, or similar security frameworks?
+
+### About the role
+
+> Become a part of our caring community.
+
+**Location requirement:** Selected candidate will be required to live within 60 mins of one of the following metro locations OR be willing to relocate to within 12 months of hire date: Louisville KY, NYC Metro, Dallas Metro, Charlotte NC Metro, Tampa, Miami, Washington DC metro, Chicago, Boston, Atlanta, Nashville.
+
+The Senior Security Architect for AI works with EIP Department leaders and Humana enterprise stakeholders to identify, define, and develop security architecture requirements and secure designs for AI technology solutions across Humana's business, information technology, and security domains. The Security Architect leads the development of technical architecture &amp; designs, develop security requirements, perform threat modeling and ensures alignment of security &amp; risk imperatives with business priorities.
+
+The Security Architect is responsible for the high-level design and patterns of security program infrastructures to enable the protection of Humana tools, data, systems, and networks. Working with EIP Leaders, the security architect drives alignment between the EIP security strategy, security architecture and infrastructure, and Humana's overall business and technology strategic priorities. In this capacity, the role is responsible for planning, designing, and proposing architectural patterns or security enhancements for Humana's information security and technology infrastructures. The role works with EIP and Humana leaders to review and reconcile Humana business priorities with EIP security requirements. The role engages with relevant EIP stakeholders to identify current and emerging security threats and works to design security architecture elements to mitigate threats as they emerge. Additionally, the role actively works to identify gaps within existing EIP reference architecture and designs updates to impacted security architecture elements to mitigate emerging threats.
+
+Performs and oversees efforts to conduct threat modeling, risk analyses and security assessments of relevant enterprise / EIP infrastructure. Develops and manages security requirements for GenAI, model, MCP, Agentic AI solutions and software integration with Humana systems. Ensures EIP and Humana stakeholder security requirements are necessary to protect Humana's business functions and are adequately addressed in all aspects of enterprise architecture (i.e., reference models, segment and solution architectures).
+
+The Security Architect will focus on AI security threats, designs, and secure implementation of AI processes and solutions (applications and software). This role works with relevant EIP stakeholders to ensure the associated AI security standards, templates, and security safeguards & controls for Humana's AI application architecture are in place. The role identifies opportunities to facilitate process and tooling automation, and where possible, within existing security architecture patterns. The individual in this role may participate in the research, evaluation, and implementation of AI testing tools, frameworks, and utilities for Humana's enterprise and EIP Departments.
+
+### Required qualifications
+
+- 2 + years of experience in technical Cybersecurity architecture
+- 1 + years of experience in Artificial Intelligence Security
+- 1+ years of experience integrating Cybersecurity technologies with existing technologies
+- Experience implementing Cybersecurity technologies with enterprise-wide impact
+- Must be passionate about contributing to an organization focused on continuously improving consumer experiences
+
+### Preferred qualifications
+
+- Master's Degree in a Technical Field
+- CISSP or CEH certification
+- Experience in AI Security
+- Artificial Intelligence
+- Model Context Protocol (MCP)
+- AISPM, LLM Firewall, DSPM
+- AI Security Frameworks and Standards (e.g. NIST AI RMF, OWASP Top 10 for LLM)
+- Architectural Threat Modeling
+- Business Architecture
+- Cloud Infrastructure Security
+- Cloud Security Architecture
+- Computer Protection Components Configuration (e.g., hardware firewalls, servers, routers)
+- Information Security Architecture
+- Information Technology Security
+- Multi-Level Security/Cross Domain/Hybrid Solutions Design
+- Security Program Development
+- Security Strategy & Planning
+- Security Strategy Transformation
+- Technical Problems Troubleshooting
+
+### Remote / work-at-home requirements
+
+- Must have the ability to provide a high speed DSL or cable modem for a home office. Associates or contractors who live and work from home in the state of California will be provided payment for their internet expense.
+- A minimum standard speed for optimal performance of 25x10 (25mpbs download x 10mpbs upload) is required.
+- Satellite and Wireless Internet service is NOT allowed for this role.
+- A dedicated space lacking ongoing interruptions to protect member PHI / HIPAA information.
